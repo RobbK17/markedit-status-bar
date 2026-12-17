@@ -15,6 +15,8 @@ let fileLabel: FileLabel = { name: 'Untitled' };
 let chrome: ChromeState = { indent: null, readOnly: false };
 const listeners = new Set<() => void>();
 let watching = false;
+let filePoll: number | undefined;
+let focusListener: (() => void) | undefined;
 
 export function getFileLabel(): FileLabel {
   return fileLabel;
@@ -25,10 +27,35 @@ export function getChrome(): ChromeState {
 }
 
 export function subscribe(listener: () => void): () => void {
+  const wasEmpty = listeners.size === 0;
   listeners.add(listener);
+  if (wasEmpty) startFileWatch();
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) stopFileWatch();
   };
+}
+
+function startFileWatch(): void {
+  if (filePoll !== undefined) return;
+  void refreshFileLabel();
+  focusListener = () => {
+    void refreshFileLabel();
+  };
+  window.addEventListener('focus', focusListener);
+  filePoll = window.setInterval(() => {
+    void refreshFileLabel();
+  }, 2000);
+}
+
+function stopFileWatch(): void {
+  if (filePoll === undefined) return;
+  window.clearInterval(filePoll);
+  filePoll = undefined;
+  if (focusListener) {
+    window.removeEventListener('focus', focusListener);
+    focusListener = undefined;
+  }
 }
 
 function emit(): void {
@@ -56,21 +83,15 @@ export function refreshChrome(): void {
   const readOnly = Boolean(config?.readOnlyMode);
   if (indent === chrome.indent && readOnly === chrome.readOnly) return;
   chrome = { indent, readOnly };
-  emit();
 }
 
 export function startHostWatch(): void {
   if (watching) return;
   watching = true;
-  void refreshFileLabel();
   refreshChrome();
-  window.addEventListener('focus', () => {
-    void refreshFileLabel();
-  });
-  window.setInterval(() => {
-    void refreshFileLabel();
-  }, 2000);
+  emit();
   MarkEdit.onEditorConfigChange(() => {
     refreshChrome();
+    emit();
   });
 }

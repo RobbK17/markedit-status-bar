@@ -1,3 +1,12 @@
+/** Count immediately at or below this size. Larger documents wait until typing pauses. */
+export const WORD_COUNT_SYNC_LIMIT = 50_000;
+
+export const WORD_COUNT_DEBOUNCE_MS = 250;
+
+export function wordCountDelay(length: number): number {
+  return length <= WORD_COUNT_SYNC_LIMIT ? 0 : WORD_COUNT_DEBOUNCE_MS;
+}
+
 export function countWords(text: string): number {
   const cjk = text.match(/\p{sc=Han}|\p{sc=Hiragana}|\p{sc=Katakana}|\p{sc=Hangul}/gu);
   const rest = text.replace(/\p{sc=Han}|\p{sc=Hiragana}|\p{sc=Katakana}|\p{sc=Hangul}/gu, ' ');

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   columnAt,
   countWords,
+  wordCountDelay,
   fileNameFromPath,
   formatCount,
   formatCursor,
@@ -11,6 +12,12 @@ import {
   formatSelection,
   tabSizeOf,
 } from './stats.ts';
+
+test('large documents debounce word counting', () => {
+  assert.equal(wordCountDelay(0), 0);
+  assert.equal(wordCountDelay(50_000), 0);
+  assert.equal(wordCountDelay(50_001), 250);
+});
 
 test('countWords splits prose, keeps contractions, and counts CJK per character', () => {
   assert.equal(countWords(''), 0);

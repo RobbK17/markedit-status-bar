@@ -1,6 +1,6 @@
 {
   "name": "markedit-status-bar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "A VS Code-style status bar for MarkEdit.",

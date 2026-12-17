@@ -10,14 +10,8 @@ import {
   formatLineEnding,
   formatSelection,
   tabSizeOf,
+  wordCountDelay,
 } from './stats';
-
-type DocStats = {
-  doc: EditorState['doc'];
-  words: number;
-  lines: number;
-  ending: string;
-};
 
 function item(className = ''): HTMLButtonElement {
   const element = document.createElement('button');
@@ -90,24 +84,58 @@ function statusPanel(view: EditorView): Panel {
   right.append(cursorItem, selectionItem, wordsItem, linesItem, indentItem, endingItem, modeItem);
   dom.append(left, right);
 
-  let docStats: DocStats | null = null;
+  let countedDoc: EditorState['doc'] | null = null;
+  let renderedDoc: EditorState['doc'] | null = null;
+  let words = 0;
+  let ending = '';
+  let wordTimer: number | undefined;
+
+  const readEnding = (): string => {
+    try {
+      return formatLineEnding(MarkEdit.editorAPI.getLineBreak());
+    } catch {
+      return 'LF';
+    }
+  };
+
+  const clearWordTimer = () => {
+    if (wordTimer === undefined) return;
+    window.clearTimeout(wordTimer);
+    wordTimer = undefined;
+  };
+
+  const syncWords = (docChanged: boolean) => {
+    const doc = view.state.doc;
+    if (countedDoc === doc) {
+      clearWordTimer();
+      return;
+    }
+    if (!docChanged && wordTimer !== undefined) return;
+
+    const delay = wordCountDelay(doc.length);
+    if (delay === 0) {
+      clearWordTimer();
+      words = countWords(doc.toString());
+      countedDoc = doc;
+      return;
+    }
+
+    clearWordTimer();
+    wordTimer = window.setTimeout(() => {
+      wordTimer = undefined;
+      const latest = view.state.doc;
+      words = countWords(latest.toString());
+      countedDoc = latest;
+      wordsItem.textContent = formatCount(words, 'word');
+    }, delay);
+  };
 
   const render = () => {
     const state = view.state;
-    if (!docStats || docStats.doc !== state.doc) {
-      let ending = 'LF';
-      try {
-        ending = formatLineEnding(MarkEdit.editorAPI.getLineBreak());
-      } catch {
-        ending = 'LF';
-      }
-      docStats = {
-        doc: state.doc,
-        words: countWords(state.doc.toString()),
-        lines: state.doc.lines,
-        ending,
-      };
-    }
+    const docChanged = renderedDoc !== state.doc;
+    renderedDoc = state.doc;
+    syncWords(docChanged);
+    ending = readEnding();
 
     const file = getFileLabel();
     nameItem.textContent = file.name;
@@ -130,12 +158,12 @@ function statusPanel(view: EditorView): Panel {
     selectionItem.hidden = selection == null;
     selectionItem.textContent = selection ?? '';
 
-    wordsItem.textContent = formatCount(docStats.words, 'word');
-    linesItem.textContent = formatCount(docStats.lines, 'line');
+    wordsItem.textContent = countedDoc == null ? '…' : formatCount(words, 'word');
+    linesItem.textContent = formatCount(state.doc.lines, 'line');
 
     indentItem.hidden = chrome.indent == null;
     indentItem.textContent = chrome.indent ?? '';
-    endingItem.textContent = docStats.ending;
+    endingItem.textContent = ending;
     endingItem.title = 'Line ending';
   };
 
@@ -154,9 +182,10 @@ function statusPanel(view: EditorView): Panel {
     dom,
     top: false,
     update(update) {
-      if (update.docChanged || update.selectionSet) render();
+      if (update.docChanged || update.selectionSet || readEnding() !== ending) render();
     },
     destroy() {
+      clearWordTimer();
       unsubscribe();
     },
   };
